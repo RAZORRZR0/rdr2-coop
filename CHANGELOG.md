@@ -3,7 +3,19 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
-## Unreleased - protocol 14
+## 0.9.0-beta.16-aio.1 (all-in-one, 3 Dec 2026) - protocol 14
+Erekle's fork (0.9.0-beta.16) with the best of the other versions:
+- From BigCheeseThe3st/rdr2-coop 0.9.0-beta.8.9 to 8.14: shared slow motion,
+  the host's pause menu pausing everyone, F10 > Settings, settings typos no
+  longer stopping the mod, and joining without port forwarding through a room
+  list (direct, or a Cloudflare relay when the routers can't connect; only with
+  a ListServer set). Their notice kinds SlowMo and Pause are 31 and 32 here, so
+  every player needs this build.
+- From Elie-0066/rdr2-coop-Lyriiie: rejoining under a reused id keeps the first
+  hits and hogties, restarted senders no longer freeze, NPC looks and names go
+  out again when followers change, dives and broken-off scenarios play.
+- Hole punching without a room list (below) runs either way.
+
 - Joining a host behind CGNAT or a double router without Playit or Tailscale: UDP
   hole punching. The host's server learns its port's internet address from a public
   STUN server and F10 shows it as "friends join direct (no Playit needed)"; a guest
