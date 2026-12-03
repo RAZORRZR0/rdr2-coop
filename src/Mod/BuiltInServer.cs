@@ -22,6 +22,7 @@ namespace RDR2Coop.Mod
         readonly string _password;
         readonly ManualResetEvent _stop = new ManualResetEvent(false);
         volatile Upnp _upnp;
+        readonly HostRendezvous _rendezvous;   // joining without port forwarding
         volatile string _note;
         string _unreachable;   // the router can't be reached from outside: Playit/Tailscale advice
 
@@ -29,17 +30,22 @@ namespace RDR2Coop.Mod
         public string ListedAs { get; private set; }   // our address in the online list, once listed
         public int Port => _port;
 
-        BuiltInServer(RelayHost host, int port, bool upnp, string roomName, string listServer, string share, string password)
+        BuiltInServer(RelayHost host, int port, bool upnp, string roomName, string listServer, string share, string password, string rendezvous)
         {
             _host = host;
             _password = password;
+            if (!string.IsNullOrEmpty(rendezvous))
+            {
+                _rendezvous = new HostRendezvous(rendezvous, port, host.SendRaw, CoopScript.Log);
+                host.Intercept = _rendezvous.OnDatagram;
+            }
             _port = port;
             _roomName = roomName;
             _listServer = listServer;
             _share = share;
             Status = $"server '{roomName}' on UDP {port}";
-            if (!upnp) Note($"Co-op server running (UDP {port}). UPnP is off: forward UDP {port} to this PC, or use Playit or Tailscale, for friends over the internet.");
-            new Thread(() => Background(upnp)) { IsBackground = true, Name = "RDR2Coop.ServerNet" }.Start();
+            if (!upnp) Note(_rendezvous != null ? $"Co-op server running (UDP {port}): friends join over the internet without port forwarding." : $"Co-op server running (UDP {port}). UPnP is off: forward UDP {port} to this PC, or use Playit or Tailscale, for friends over the internet.");
+            new Thread(() => Background(upnp)) { IsBackground = true, Name = "RDR2Coop.ServerNet" }.Start();   // always: it also learns our address for hole punching
             new Thread(() => Punch.Listen(() => _host.Public is IPEndPoint p ? Punch.Topic(p, _password) : null, _host.PunchTo, _stop, l => CoopScript.Log(l)))
                 { IsBackground = true, Name = "RDR2Coop.Punch" }.Start();
         }
@@ -58,11 +64,11 @@ namespace RDR2Coop.Mod
         string DirectAddress() => _host.Public is IPEndPoint p ? JoinAddress.Format(p.Address.ToString(), p.Port) : null;
 
         // null (and a note saying why) when it can't run.
-        public static BuiltInServer Start(int port, string password, bool upnp, string roomName, string listServer, string share, out string why)
+        public static BuiltInServer Start(int port, string password, bool upnp, string roomName, string listServer, string share, string rendezvous, out string why)
         {
             why = null;
             if (string.IsNullOrEmpty(password)) { why = "Co-op: set a Password in RDR2Coop.ini to run the server"; return null; }
-            try { return new BuiltInServer(new RelayHost(port, password, l => CoopScript.Log("server: " + l), roomName), port, upnp, roomName, listServer, share, password); }
+            try { return new BuiltInServer(new RelayHost(port, password, l => CoopScript.Log("server: " + l), roomName), port, upnp, roomName, listServer, share, password, rendezvous); }
             catch (SocketException e)
             {
                 why = $"Co-op: can't run the server, UDP {port} is in use ({e.SocketErrorCode}); joining whatever runs there";
@@ -94,9 +100,11 @@ namespace RDR2Coop.Mod
                 do
                 {
                     _host.AskPublic();
-                    if (_listServer != null && clock.ElapsedMilliseconds >= nextAnnounce && !(_upnp != null && Shared(_upnp.PublicIp)))   // a shared (CGNAT) address can't be joined: not listed (OpenPort said why)
+                    bool joinable = _rendezvous != null || !(_upnp != null && Shared(_upnp.PublicIp));   // a shared (CGNAT) address is joined through the rendezvous only
+                    if (_listServer != null && joinable && clock.ElapsedMilliseconds >= nextAnnounce)
                     {
-                        string err = RoomList.Announce(_listServer, _roomName, _port, _host.PlayerCount, 4, _upnp?.PublicIp, out string listedAs);
+                        string ipv4 = _rendezvous?.Mapped?.Address.ToString() ?? (Upnp.KnownAddress(_upnp?.PublicIp) ? _upnp.PublicIp : null);   // the public one (never 0.0.0.0), for a host reaching the list over IPv6
+                        string err = RoomList.Announce(_listServer, _roomName, _port, _host.PlayerCount, 4, ipv4, out string listedAs);
                         if (listedAs != null) ListedAs = listedAs;
                         if (err != null && err != lastError) Note("Co-op: your room couldn't be listed online: " + err);
                         else if (err == null && lastError != null) CoopScript.Log("listed online as '" + _roomName + "'");
@@ -117,22 +125,31 @@ namespace RDR2Coop.Mod
             if (u == null)
             {
                 Status += ", no UPnP router";
-                Note($"Co-op server running. No UPnP router answered: forward UDP {_port} to this PC, or use Playit or Tailscale, for friends over the internet (same network: they use this PC's address).");
+                Note(_rendezvous != null ? "Co-op server running: friends join over the internet without port forwarding (no UPnP router answered, so the mod connects them)."
+                    : $"Co-op server running. No UPnP router answered: forward UDP {_port} to this PC, or use Playit or Tailscale, for friends over the internet (same network: they use this PC's address).");
                 return;
             }
             string err = u.Open(_port);
             if (err != null)
             {
                 Status += ", UPnP refused";
-                Note($"Co-op server running. The router refused to open UDP {_port} ({err}): forward it to {u.LocalIp} by hand, or use Playit or Tailscale.");
+                Note(_rendezvous != null ? $"Co-op server running: friends join over the internet without port forwarding (the router refused UPnP: {err})."
+                    : $"Co-op server running. The router refused to open UDP {_port} ({err}): forward it to {u.LocalIp} by hand, or use Playit or Tailscale.");
                 return;
             }
             _upnp = u;
-            string unreachable = JoinAddress.UnreachableNote(u.PublicIp);
-            if (unreachable != null)
+            if (!Upnp.KnownAddress(u.PublicIp))
+            {
+                Status += ", port open, internet address unknown";
+                CoopScript.Log($"UPnP: UDP {_port} open on the router, but it gave no internet address ('{u.PublicIp}')");
+                if (_rendezvous != null) Note("Co-op server running: friends join over the internet without port forwarding (your router didn't say its internet address).");
+                else _unreachable = $"Co-op server running, UDP {_port} open, but the router didn't say your internet address (often a second router in front of it): friends join your internet address port {_port}, or use Playit or Tailscale.";   // said only if hole punching finds no address either (Background)
+            }
+            else if (Shared(u.PublicIp))
             {
                 Status += $", router behind CGNAT ({u.PublicIp})";
-                _unreachable = unreachable;   // said only if hole punching finds no address either (Background)
+                if (_rendezvous != null) Note("Co-op server running: your provider shares your internet address (CGNAT), so friends join through the mod's connection help (no port forwarding).");
+                else _unreachable = JoinAddress.UnreachableNote(u.PublicIp);   // said only if hole punching finds no address either (Background)
             }
             else
             {
@@ -146,6 +163,7 @@ namespace RDR2Coop.Mod
         public void Dispose()
         {
             _stop.Set();
+            _rendezvous?.Dispose();
             _host.Dispose();
             try { _upnp?.Close(_port); } catch (Exception) { }
             if (_listServer != null) RoomList.Remove(_listServer, _port);

@@ -256,6 +256,14 @@ namespace RDR2Coop.Net
 
         public int Port { get; }
         public int PlayerCount { get { lock (_relay) return _relay.PlayerCount; } }
+        public Func<byte[], int, IPEndPoint, bool> Intercept;   // takes datagrams that aren't the game's (the rendezvous' STUN answers)
+
+        public void SendRaw(byte[] data, IPEndPoint to)
+        {
+            try { _udp.Send(data, data.Length, to); }
+            catch (SocketException) { }
+            catch (ObjectDisposedException) { }
+        }
 
         // Hole punching (Punch.cs): our port's address on the internet, from STUN; null until a STUN server answers.
         volatile IPEndPoint _public;
@@ -295,8 +303,10 @@ namespace RDR2Coop.Net
                 {
                     var from = any;
                     var data = _udp.Receive(ref from);
-                    if (Punch.TryReadStun(data, from, out var me)) _public = me;
-                    else lock (_relay) output.AddRange(_relay.Handle(data, from));
+                    bool stun = Punch.TryReadStun(data, from, out var me);
+                    if (stun) _public = me;
+                    if ((Intercept == null || !Intercept(data, data.Length, from)) && !stun)
+                        lock (_relay) output.AddRange(_relay.Handle(data, from));
                 }
                 catch (SocketException) { }      // timeout, or a reset we couldn't switch off
                 catch (ObjectDisposedException) { return; }

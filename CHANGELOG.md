@@ -181,6 +181,67 @@ the server's relay.py together with the mod.
   keyboard: build and deploy, reload (Insert), a FakePlayer scenario,
   screenshots and log assertions (`ingame.py ff` for friendly fire).
 
+## 0.9.0-beta.8.14 (beta, 3 Dec 2026) - protocol 14
+- A typo in scripts\RDR2Coop.ini no longer stops the mod from starting: a Port
+  or HostPort that isn't a real port (like 220044) or a Server of 0 / 0.0.0.0
+  used to end in "start failed" in the log with no co-op at all. The mod now
+  says which setting was wrong ("settings:" line in the log) and uses the usual
+  value instead (port 27460, Server 127.0.0.1).
+- Hosting: when the router opens the port but doesn't say your internet address
+  (often a second router in front of it), F10 no longer shows "friends join
+  :27460" or "0.0.0.0:27460". It says the address is unknown and what to do;
+  with joining without port forwarding (beta 8.10+) friends still get in.
+- Not tested in game.
+
+## 0.9.0-beta.8.13 (beta, 2 Dec 2026) - protocol 14
+- F10 > Settings: a new tab for the everyday settings. Enter flips an on/off setting
+  (shared slow motion, host pause, name tags, chat, waypoints...) and it works at
+  once; your name and your game's name are typed in, and they and the hosting
+  options (list online, router port, prefer to host) apply when you next join or
+  host. Everything is saved to scripts\RDR2Coop.ini as before.
+- One download: RDR2-Coop-<version>.zip now holds everything (Windows
+  RDR2CoopSetup.exe, Linux setup.py, the server, the enRage patch). The separate
+  Windows/Full/Server/Linux-Installer/enRage-Patch/ScriptHookDotNet zips are gone.
+- Settings file writes stay inside their own section: turning off Chat or Ping no
+  longer risks changing the Chat or Ping key under [Keys].
+
+## 0.9.0-beta.8.12 (beta, 2 Dec 2026) - protocol 14
+- F10 menu: "Support the mod" now just points to the Ko-fi page.
+
+## 0.9.0-beta.8.11 (beta, 2 Dec 2026) - protocol 14
+- The host's pause menu pauses everyone: while the host has the pause menu
+  open, every player's game pauses too and says "The host paused the game", so
+  nobody's world runs on without the others (a player's idea). Players run on
+  again when the host closes the menu (or after 3 s without word from the
+  host). [Gameplay] HostPauseForAll=No turns it off. Not tested in game.
+
+## 0.9.0-beta.8.10 (beta, 2 Dec 2026) - protocol 14
+- Joining without port forwarding: friends can join your game even when your
+  router has no UPnP or your provider shares your internet address (CGNAT).
+  The mod connects you through your routers by itself, or through a relay
+  when the routers can't be connected. Rooms behind CGNAT are now listed in
+  the Games tab too. The host and the friends joining all need this beta.
+  Your log says which way each join went ("join:" and "rendezvous:" lines).
+  Not tested in game; tested on a real network through the relay.
+- When the online list or a log upload fails, the message now says the real
+  reason instead of "see inner exception", and the list tries once more.
+
+## 0.9.0-beta.8.9 (beta, 2 Dec 2026) - protocol 14
+- Shared slow motion: when one player's game slows down (Dead Eye, the weapon
+  wheel...), every player's game slows with it, so nobody's world runs ahead.
+  It replaces beta.8.5's "no slow motion", which couldn't stop Dead Eye.
+  [Gameplay] SharedSlowMotion=No turns it off (the old NoSlowMotion line does
+  nothing now). Players on older versions don't share it. Not tested in game:
+  your logs tell us how it goes ("slow motion:" lines).
+
+## 0.9.0-beta.8.8 (beta, 1 Dec 2026) - protocol 14
+- Story missions sync better: Companion play (a guest playing one of the mission's
+  companions on the host's screen, new in beta.8.6) is now OFF unless you switch it
+  on ([Gameplay] CompanionPlay=Yes). If your RDR2Coop.ini already says
+  CompanionPlay=Yes from an earlier beta, set it to No.
+- Fixed an error in the host's cutscene read ("IndexOutOfRange" in the log) that
+  skipped the rest of that tick during some story cutscenes.
+
 ## 0.9.0-beta.8.7 (beta, 29 Nov 2026) - protocol 14
 - Real bullets for the people you share: a partner's stand-in and a copied NPC
   now fire actual (harmless-to-you) bullets — tracer, crack and impacts where

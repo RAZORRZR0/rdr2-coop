@@ -20,12 +20,13 @@ namespace RDR2Coop.Mod
     // A row a feature adds to the co-op menu: its label now (null = not shown) and what Enter does (the menu closes first).
     sealed class MenuExtra
     {
-        public const string PlayTogether = "Play together", More = "More";
+        public const string PlayTogether = "Play together", More = "More", Settings = "Settings";
         public readonly Func<string> Label;
         public readonly Action Act;
         public readonly string Section;   // the tab it's listed under
         public readonly Func<string> Help;  // what it does, for the menu's details panel (null: the label says it)
-        public MenuExtra(Func<string> label, Action act, string section = PlayTogether, Func<string> help = null) { Label = label; Act = act; Section = section; Help = help; }
+        public readonly bool KeepOpen;      // Enter acts and the menu stays open, the row's label redrawn (an on/off setting)
+        public MenuExtra(Func<string> label, Action act, string section = PlayTogether, Func<string> help = null, bool keepOpen = false) { Label = label; Act = act; Section = section; Help = help; KeepOpen = keepOpen; }
     }
 
     sealed class ServerBrowser
@@ -105,7 +106,7 @@ namespace RDR2Coop.Mod
             if (SafeLabel(_partyLabel, "party", ref errors) != null) actions.Add(new Room { Name = "Mission party", Version = Protocol.Version, Max = 4, Party = true });
             try { if (_canHost()) actions.Add(new Room { Name = "Host your own game here", Version = Protocol.Version, Max = 4, HostHere = true }); }
             catch (Exception e) { errors++; CoopScript.Log($"menu row (host): {e.GetType().Name}: {e.Message}"); }
-            foreach (var section in new[] { MenuExtra.PlayTogether, MenuExtra.More })   // grouped under their headings
+            foreach (var section in new[] { MenuExtra.PlayTogether, MenuExtra.Settings, MenuExtra.More })   // grouped under their headings
                 for (int i = 0; i < Extras.Count; i++)
                 {
                     if (Extras[i].Section != section) continue;
@@ -124,7 +125,7 @@ namespace RDR2Coop.Mod
                 if (_listServer.Length > 0)
                 {
                     try { rooms.AddRange(RoomList.FetchOnline(_listServer).Where(r => r != null)); }
-                    catch (Exception e) { note = "Online list unavailable: " + e.Message; CoopScript.Log("browser online: " + e.Message); }
+                    catch (Exception e) { note = "Online list unavailable: " + RoomList.Why(e); CoopScript.Log("browser online: " + RoomList.Why(e) + " [" + e.GetBaseException().GetType().Name + "]"); }
                 }
                 else note = "Online list is off (ListServer= in RDR2Coop.ini).";
                 rooms = rooms.Where(r => !_isOwn(r)).ToList();
@@ -155,6 +156,12 @@ namespace RDR2Coop.Mod
                     if (rooms == null || _selected < 0 || _selected >= rooms.Count || SectionOf(rooms[_selected]) != Tabs[_tab]) return true;
                     var room = rooms[_selected];
                     if (room.Party) { Close(); RunAction(_toggleParty, "party"); return true; }
+                    if (room.Extra >= 0 && room.Extra < Extras.Count && Extras[room.Extra].KeepOpen)
+                    {
+                        var x = Extras[room.Extra];
+                        try { x.Act(); room.Name = x.Label() ?? room.Name; } catch (Exception e) { CoopScript.Log("menu row: " + e.Message); }
+                        return true;
+                    }
                     if (room.Extra >= 0) { Close(); if (room.Extra < Extras.Count) RunAction(Extras[room.Extra].Act, $"extra {room.Extra}"); return true; }
                     if (room.Update) { RunAction(_update, "update"); return true; }
                     if (!room.HostHere && room.Version != Protocol.Version) { _message = $"'{room.Name}' runs another co-op version (protocol {room.Version}, yours {Protocol.Version})."; return true; }
@@ -259,7 +266,7 @@ namespace RDR2Coop.Mod
         // The menu's tabs, left to right; each row sits in the one SectionOf names.
         // (27 Oct: no "Play together" tab: the mod's own mini-games are gone from the menu; future ones are the game's own,
         // like its poker. Rows that still say PlayTogether, the partner actions, are listed under Session.)
-        static readonly string[] Tabs = { Session, Games, MenuExtra.More };
+        static readonly string[] Tabs = { Session, Games, MenuExtra.Settings, MenuExtra.More };
 
         static string SectionOf(Room r) => r.Update || r.Party || r.HostHere ? Session
             : r.Extra >= 0 && r.Extra < Extras.Count ? (Extras[r.Extra].Section == MenuExtra.PlayTogether ? Session : Extras[r.Extra].Section) : Games;

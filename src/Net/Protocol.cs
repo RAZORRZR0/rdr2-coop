@@ -139,7 +139,11 @@ namespace RDR2Coop.Net
         // Story mission dialogue in guests' games (src/Net/Conversation.cs, src/Mod/MissionDialogue.cs).
         Conversation = 29,
         // The host's mission objective markers on guests' maps (src/Net/Objective.cs, src/Mod/MissionObjectives.cs).
-        Objective = 30 }
+        Objective = 30,
+        // Shared slow motion: one player's Dead Eye or weapon wheel slows every game (upstream 27, 31 in this fork; 2 Dec 2026, src/Net/SlowMoShare.cs).
+        SlowMo = 31,
+        // The host's pause menu pauses every game: "1" every second while open, "0" when closed (upstream 28, 32 in this fork; Takeo, 2 Dec 2026).
+        Pause = 32 }
 
     public struct NoticeMsg
     {
