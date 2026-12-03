@@ -250,7 +250,10 @@ namespace RDR2Coop.Mod
 
         // Full looks (clothes, hats, faces, a horse's saddle and tack): too big for
         // every snapshot, so each NPC's once, then again only if it changed (one
-        // re-check per second, round the list). All again when a player joins.
+        // re-check per second, round the list). All again when the followers change.
+        // Keyed by who follows, not how many: a follower who left and came back (an area owner switch, a pause, a
+        // reconnect) had dropped every look with its copies, and the count alone (1, then 0 with no send, then 1)
+        // never noticed: their NPCs stayed in random clothes and the horses without their tack. enRage's names too.
         readonly Dictionary<ushort, uint> _lookSent = new Dictionary<ushort, uint>();
         readonly HashSet<byte> _lookFollowerIds = new HashSet<byte>();
         int _lookCheck;
@@ -263,6 +266,8 @@ namespace RDR2Coop.Mod
                 _lookSent.Clear();
                 _lookFollowerIds.Clear();
                 _lookFollowerIds.UnionWith(followerIds);
+                CoopScript.Log("owned area: followers changed: every NPC's look and name goes out again");
+                _namesSent = ""; _lastNamesMs = 0;
             }
             int recheck = now - _lastLookCheckMs > 1000 && states.Count > 0 ? _lookCheck++ % states.Count : -1;
             if (recheck >= 0) _lastLookCheckMs = now;

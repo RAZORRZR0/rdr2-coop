@@ -10,7 +10,9 @@ namespace RDR2Coop.Mod
 {
     sealed class Stance
     {
-        const PoseFlags Moves = PoseFlags.Jumping | PoseFlags.Climbing | PoseFlags.Falling | PoseFlags.Ragdoll;
+        // The same moves StanceTracker plays. Dives used to be missing here, so a dive the game didn't also call a jump or
+        // a fall (diving out of a wagon's way, most of all) read as "not near" and the stand-in never made it.
+        const PoseFlags Moves = PoseFlags.Jumping | PoseFlags.Climbing | PoseFlags.Falling | PoseFlags.Ragdoll | PoseFlags.Diving | PoseFlags.Evading;
 
         // ---- our own pose, sent with every state ----
         static long _readMs = -1000;

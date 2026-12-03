@@ -834,7 +834,10 @@ namespace RDR2Coop.Mod
             switch (action)
             {
                 case EntityAction.Scenario:
-                    if (!changed) break;
+                    // Once on change, then again if it broke off here (a player bumped into the copy, a ragdoll): it used to
+                    // stand there idle, unsteered, until the owner's NPC did something else. Not more than every 3 s.
+                    if (!changed && (now - m.LastTaskMs < 3000 || PED.IS_PED_USING_ANY_SCENARIO(m.Ped))) break;
+                    m.LastTaskMs = now;
                     PlayScenario(m.Ped, scenario, at, e.Heading);
                     break;
                 case EntityAction.HandsUp:

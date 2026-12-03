@@ -673,7 +673,7 @@ namespace RDR2Coop.Mod
             _party.OnRoster(_link);
             _partyList.Show(_clock.ElapsedMilliseconds);
             _lookSender.Resend();   // newcomers need our look
-            _lastMountSent = 0;     // and our horse's look
+            _lastMountSent = -100000;   // and our horse's (saddle, tack): at the next check, not up to 15 s later
         }
 
         // ScriptHookRDR2DotNet stops a script for good when its tick throws (F10 then

@@ -147,6 +147,7 @@ namespace RDR2Coop.Net
 
         public bool Push(WorldSnapshot w, long arrivedMs)
         {
+            if (_buffer.Count > 0 && Interpolator.Restarted(w.Seq, _buffer[_buffer.Count - 1].Seq)) _buffer.Clear();   // the owner's game counts again from 1
             if (_buffer.Count > 0 && w.Seq <= _buffer[_buffer.Count - 1].Seq) return false;
             var d = new Dictionary<ushort, EntityState>();
             foreach (var e in w.Entities ?? new List<EntityState>()) d[e.Id] = e;

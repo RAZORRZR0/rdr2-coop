@@ -370,9 +370,8 @@ namespace RDR2Coop.Net
                     Disconnected?.Invoke("refused: " + p.Reason);
                     return;
                 case PacketType.Roster:
-                    foreach (var gone in Roster.Where(o => !p.Roster.Exists(n => n.Id == o.Id))) _assembler.Forget(gone.Id);
                     bool changed = RosterDiffers(Roster, p.Roster);
-                    Roster = p.Roster;
+                    TakeRoster(p.Roster);
                     var host = p.Roster.Find(e => e.Role == PlayerRole.Host);
                     HostId = host.Id;
                     if (changed) RosterChanged?.Invoke();
@@ -406,6 +405,30 @@ namespace RDR2Coop.Net
                 if (a[i].Id != b[i].Id || a[i].Role != b[i].Role || a[i].Name != b[i].Name) return true;
             return false;
         }
+
+        void ForgetSeen(byte from)
+        {
+            _seenHits.RemoveWhere(k => k.Item1 == from);
+            var keep = _seenOrder.Where(k => k.Item1 != from).ToList();
+            _seenOrder.Clear();
+            foreach (var k in keep) _seenOrder.Enqueue(k);
+        }
+
+        // Gone, or the id now names someone else: the server gives a freed id to the next player in (and a reloaded
+        // game rejoins under its old one), whose hits and actions count from 1 again. Kept, the old sequence numbers
+        // dropped the newcomer's first hits, hogties and migration grants as repeats.
+        internal void TakeRoster(List<RosterEntry> roster)
+        {
+            foreach (var gone in Roster.Where(o => !roster.Exists(n => n.Id == o.Id && n.Name == o.Name)).ToList())
+            {
+                _assembler.Forget(gone.Id);
+                ForgetSeen(gone.Id);
+            }
+            Roster = roster;
+        }
+
+        /// <summary>The repeat filter for hits and actions (each is sent twice), for the tests.</summary>
+        internal bool TakeOnce(byte from, uint seq) => FirstTime(from, seq);
 
         void Drop(string reason, long nowMs)
         {

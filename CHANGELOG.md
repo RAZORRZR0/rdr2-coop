@@ -242,6 +242,21 @@ the server's relay.py together with the mod.
 - Fixed an error in the host's cutscene read ("IndexOutOfRange" in the log) that
   skipped the rest of that tick during some story cutscenes.
 
+Sync fixes found reading the code (no upstream issue):
+- A player who rejoins under the id someone just left (the server hands out the
+  lowest free one, and a reloaded game gets its old one back) had their first
+  hits, hogties and other actions dropped as repeats of the old player's.
+- A partner or an area owner whose game counts its updates from 1 again (scripts
+  reloaded) while the leave went missing froze where it was: a count that jumps
+  back by over 1000 is now taken as a restart.
+- A partner who stops showing your area and comes back (owner switch, a long
+  pause, a reconnect) gets every NPC's clothes, horse tack and enRage name again;
+  before, they stayed in random clothes until they changed. Your own horse's
+  saddle reaches a newcomer at once, not up to 15 s later.
+- A partner's dive out of a wagon's or horse's way now plays on their stand-in.
+- A stand-in or a copied NPC sitting, leaning or working whose scenario gets
+  broken off (bumped into) plays it again instead of standing idle.
+
 ## 0.9.0-beta.8.7 (beta, 29 Nov 2026) - protocol 14
 - Real bullets for the people you share: a partner's stand-in and a copied NPC
   now fire actual (harmless-to-you) bullets — tracer, crack and impacts where

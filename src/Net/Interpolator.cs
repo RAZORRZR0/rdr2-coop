@@ -35,9 +35,17 @@ namespace RDR2Coop.Net
             _lastSeq = 0;
         }
 
+        /// <summary>A sequence this far behind the last one is no late packet (UDP never reorders by minutes): the
+        /// sender started counting again (its game reloaded the scripts and rejoined under the same id).</summary>
+        public const uint RestartGap = 1000;
+
+        public static bool Restarted(uint seq, uint last) => seq < last && last - seq > RestartGap;
+
         // Returns false for duplicates and stale (out-of-order) snapshots.
         public bool Push(PlayerState s, long arrivedMs)
         {
+            // Before, a restarted sender's states were all "stale" for good: their stand-in froze where it was.
+            if (_any && Restarted(s.Seq, _lastSeq)) Clear();
             if (_any && s.Seq <= _lastSeq) return false;
             _lastSeq = s.Seq;
             _any = true;

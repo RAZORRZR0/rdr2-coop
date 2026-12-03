@@ -87,7 +87,18 @@ namespace RDR2Coop.Mod
             if (now - act.Ms < 500) return act.Scenario != 0;         // two changes a second at most, however their game flickers
             var at = CoopScript.ToGame(s.Position);
             uint want = EmoteRules.Want(s.Scenario, s.Velocity.Length, Peds.Position(ped).DistanceTo(at));
-            if (want == act.Scenario) return want != 0;
+            if (want == act.Scenario)
+            {
+                // Still sitting (or leaning...) for them, unless something broke it off here (bumped into, a ragdoll):
+                // it stood there idle until they stood up and sat down again. Played again, not more than every 3 s.
+                if (want != 0 && now - act.Ms > 3000 && !PED.IS_PED_USING_ANY_SCENARIO(ped))
+                {
+                    act.Ms = now;
+                    MirrorWorld.PlayScenario(ped, want, at, s.Heading);
+                    CoopScript.Log($"a stand-in's scenario {want:X8} was broken off here: played again");
+                }
+                return want != 0;
+            }
             if (act.Scenario != 0) TASK.CLEAR_PED_TASKS(ped, false, false);   // stand up
             act.Scenario = want;
             act.Ms = now;

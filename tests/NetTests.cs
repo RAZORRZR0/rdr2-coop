@@ -25,6 +25,8 @@ static class NetTests
         Run("interpolates between snapshots", InterpolatesMidpoint);
         Run("heading blends the short way round", HeadingWrap);
         Run("stale and duplicate snapshots are dropped", DropsStale);
+        Run("a sender counting again from 1 (reload, rejoin) is taken, not dropped as stale", SenderRestarts);
+        Run("a player who left: their hit and action numbers are forgotten for whoever gets the id", RosterForgetsRepeats);
         Run("extrapolation is capped", ExtrapolationCapped);
         Run("mounting snaps instead of blending", MountSnaps);
         Run("ride double: passengers are sent on foot, only riders carry", RideDoubleRules);
@@ -2142,6 +2144,46 @@ static class NetTests
         Near(Interpolator.LerpAngle(350, 10, 0.5f), 0f, "350 -> 10");
         Near(Interpolator.LerpAngle(10, 350, 0.25f), 5f, "10 -> 350");
         Near(Interpolator.LerpAngle(90, 180, 0.5f), 135f, "plain");
+    }
+
+    static void SenderRestarts()
+    {
+        var i = new Interpolator(delayMs: 0);
+        Check(i.Push(At(5000, 0), 0), "first accepted");
+        Check(!i.Push(At(4990, 1), 10), "a late packet is still stale");
+        Check(i.Push(At(1, 7), 20), "seq 1 after 5000: a restart, taken");
+        Near(i.Sample(20).Position.X, 7, "the restarted stream shows");
+        Check(!i.Push(At(1, 8), 30), "and its own repeats are dropped again");
+
+        var b = new WorldBuffer(delayMs: 0);
+        Check(b.Push(Snap(5000, Ent(1, 0)), 1000), "world: first accepted");
+        Check(!b.Push(Snap(4999, Ent(1, 1)), 1010), "world: late snapshot refused");
+        Check(b.Push(Snap(1, Ent(1, 9)), 1020), "world: restarted owner taken");
+        Near(b.Sample(1020)[0].Position.X, 9, "world: the restarted snapshot shows");
+
+        var asm = new WorldAssembler();
+        Check(asm.Add(3, new WorldSnapshot { Seq = 5000, Part = 0, PartCount = 1, Entities = new System.Collections.Generic.List<EntityState>() }, out _), "parts: first whole");
+        Check(!asm.Add(3, new WorldSnapshot { Seq = 4999, Part = 0, PartCount = 1, Entities = new System.Collections.Generic.List<EntityState>() }, out _), "parts: late one refused");
+        Check(asm.Add(3, new WorldSnapshot { Seq = 2, Part = 0, PartCount = 1, Entities = new System.Collections.Generic.List<EntityState>() }, out _), "parts: restarted sender taken");
+    }
+
+    static void RosterForgetsRepeats()
+    {
+        using (var l = Link(1, "me"))
+        {
+            var ann = new RosterEntry { Id = 2, Name = "Ann" };
+            l.TakeRoster(new System.Collections.Generic.List<RosterEntry> { ann });
+            Check(l.TakeOnce(2, 1), "Ann's hit 1 taken");
+            Check(!l.TakeOnce(2, 1), "its repeat dropped");
+            Check(l.TakeOnce(3, 1), "another sender's 1 is its own");
+            l.TakeRoster(new System.Collections.Generic.List<RosterEntry> { ann });
+            Check(!l.TakeOnce(2, 1), "Ann still in: still a repeat");
+            l.TakeRoster(new System.Collections.Generic.List<RosterEntry>());
+            l.TakeRoster(new System.Collections.Generic.List<RosterEntry> { ann });
+            Check(l.TakeOnce(2, 1), "Ann left and rejoined as 2: her new hit 1 counts");
+            l.TakeRoster(new System.Collections.Generic.List<RosterEntry> { new RosterEntry { Id = 2, Name = "Bob" } });
+            Check(l.TakeOnce(2, 1), "id 2 is Bob now (the leave went missing): his hit 1 counts");
+        }
     }
 
     static void DropsStale()
